@@ -84,8 +84,17 @@ public class CloudSQLPostgreSQLSink extends AbstractDBSink<CloudSQLPostgreSQLSin
         cloudsqlPostgresqlSinkConfig.connection.getConnectionName(),
         CloudSQLUtil.CLOUDSQL_POSTGRESQL);
     }
-    
     super.configurePipeline(pipelineConfigurer);
+  }
+
+  @Override
+  public void prepareRun(BatchSinkContext context) {
+    FailureCollector failureCollector = context.getFailureCollector();
+    if (cloudsqlPostgresqlSinkConfig.connection != null) {
+      cloudsqlPostgresqlSinkConfig.connection.validateAuthentication(failureCollector);
+    }
+    failureCollector.getOrThrowException();
+    super.prepareRun(context);
   }
 
   @Override
@@ -185,6 +194,15 @@ public class CloudSQLPostgreSQLSink extends AbstractDBSink<CloudSQLPostgreSQLSin
     @Nullable
     private String transactionIsolationLevel;
 
+    public CloudSQLPostgreSQLSinkConfig() {
+    }
+
+    CloudSQLPostgreSQLSinkConfig(@Nullable Boolean useConnection,
+                                 @Nullable CloudSQLPostgreSQLConnectorConfig connection) {
+      this.useConnection = useConnection;
+      this.connection = connection;
+    }
+
     @Override
     public String getTransactionIsolationLevel() {
       return transactionIsolationLevel;
@@ -215,6 +233,9 @@ public class CloudSQLPostgreSQLSink extends AbstractDBSink<CloudSQLPostgreSQLSin
     @Override
     public void validate(FailureCollector collector) {
       ConfigUtil.validateConnection(this, useConnection, connection, collector);
+      if (connection != null) {
+        connection.validateAuthentication(collector);
+      }
       super.validate(collector);
     }
   }
