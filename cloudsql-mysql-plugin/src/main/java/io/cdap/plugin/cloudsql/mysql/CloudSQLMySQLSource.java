@@ -74,7 +74,6 @@ public class CloudSQLMySQLSource extends AbstractDBSource<CloudSQLMySQLSource.Cl
         cloudsqlMysqlSourceConfig.connection.getConnectionName(),
         CloudSQLUtil.CLOUDSQL_MYSQL);
     }
-
     super.configurePipeline(pipelineConfigurer);
   }
 
@@ -163,6 +162,17 @@ public class CloudSQLMySQLSource extends AbstractDBSource<CloudSQLMySQLSource.Cl
 
     private static final String DEFAULT_TRANSACTION_ISOLATION_LEVEL = "TRANSACTION_REPEATABLE_READ";
 
+    public CloudSQLMySQLSourceConfig() {
+    }
+
+    CloudSQLMySQLSourceConfig(@Nullable Boolean useConnection, @Nullable CloudSQLMySQLConnectorConfig connection,
+                              @Nullable String importQuery, @Nullable Integer numSplits) {
+      this.useConnection = useConnection;
+      this.connection = connection;
+      this.importQuery = importQuery;
+      this.numSplits = numSplits;
+    }
+
     @Override
     protected Map<String, String> getDBSpecificArguments() {
       if (getFetchSize() == null || getFetchSize() <= 0) {
@@ -183,6 +193,9 @@ public class CloudSQLMySQLSource extends AbstractDBSource<CloudSQLMySQLSource.Cl
     @Override
     public void validate(FailureCollector collector) {
       ConfigUtil.validateConnection(this, useConnection, connection, collector);
+      if (connection != null) {
+        connection.validateAuthentication(collector);
+      }
       super.validate(collector);
     }
 
