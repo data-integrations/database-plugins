@@ -78,8 +78,17 @@ public class CloudSQLMySQLSink extends AbstractDBSink<CloudSQLMySQLSink.CloudSQL
         cloudsqlMysqlSinkConfig.connection.getConnectionName(),
         CloudSQLUtil.CLOUDSQL_MYSQL);
     }
-    
     super.configurePipeline(pipelineConfigurer);
+  }
+
+  @Override
+  public void prepareRun(BatchSinkContext context) {
+    FailureCollector failureCollector = context.getFailureCollector();
+    if (cloudsqlMysqlSinkConfig.connection != null) {
+      cloudsqlMysqlSinkConfig.connection.validateAuthentication(failureCollector);
+    }
+    failureCollector.getOrThrowException();
+    super.prepareRun(context);
   }
 
   @Override
@@ -183,6 +192,9 @@ public class CloudSQLMySQLSink extends AbstractDBSink<CloudSQLMySQLSink.CloudSQL
     @Override
     public void validate(FailureCollector collector) {
       ConfigUtil.validateConnection(this, useConnection, connection, collector);
+      if (connection != null) {
+        connection.validateAuthentication(collector);
+      }
       super.validate(collector);
     }
 

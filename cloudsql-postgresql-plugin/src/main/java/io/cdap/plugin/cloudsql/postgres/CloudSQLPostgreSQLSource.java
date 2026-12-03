@@ -74,7 +74,6 @@ public class CloudSQLPostgreSQLSource
         cloudsqlPostgresqlSourceConfig.connection.getConnectionName(),
         CloudSQLUtil.CLOUDSQL_POSTGRESQL);
     }
-    
     super.configurePipeline(pipelineConfigurer);
   }
   
@@ -188,6 +187,9 @@ public class CloudSQLPostgreSQLSource
     @Override
     public void validate(FailureCollector collector) {
       ConfigUtil.validateConnection(this, useConnection, connection, collector);
+      if (connection != null) {
+        connection.validateAuthentication(collector);
+      }
       super.validate(collector);
     }
   }

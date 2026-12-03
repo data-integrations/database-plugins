@@ -74,7 +74,6 @@ public class CloudSQLMySQLSource extends AbstractDBSource<CloudSQLMySQLSource.Cl
         cloudsqlMysqlSourceConfig.connection.getConnectionName(),
         CloudSQLUtil.CLOUDSQL_MYSQL);
     }
-
     super.configurePipeline(pipelineConfigurer);
   }
 
@@ -183,6 +182,9 @@ public class CloudSQLMySQLSource extends AbstractDBSource<CloudSQLMySQLSource.Cl
     @Override
     public void validate(FailureCollector collector) {
       ConfigUtil.validateConnection(this, useConnection, connection, collector);
+      if (connection != null) {
+        connection.validateAuthentication(collector);
+      }
       super.validate(collector);
     }
 

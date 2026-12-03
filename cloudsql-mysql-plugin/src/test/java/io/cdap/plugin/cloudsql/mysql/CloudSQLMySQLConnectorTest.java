@@ -17,6 +17,7 @@
 package io.cdap.plugin.cloudsql.mysql;
 
 import io.cdap.plugin.db.connector.DBSpecificConnectorBaseTest;
+import io.cdap.plugin.util.CloudSQLUtil;
 import org.apache.parquet.Strings;
 import org.junit.Assume;
 import org.junit.BeforeClass;
@@ -30,12 +31,16 @@ import java.io.IOException;
  * -DconnectionName -- The CloudSQL instance to connect to. For a public instance, the connection string should be in
  * the format <PROJECT_ID>:<REGION>:<INSTANCE_NAME> which can be found in the instance overview page.
  * For a private instance, enter the internal IP address of the Compute Engine VM cloudsql proxy is running on.
+ * -DauthenticationType -- 'basic' (default) or 'iam' for Cloud SQL IAM database authentication
+ * -DserviceAccountEmail -- The service account to log in as when authenticationType is 'iam'
  */
 public class CloudSQLMySQLConnectorTest extends DBSpecificConnectorBaseTest {
 
   private static final String JDBC_DRIVER_CLASS_NAME = "com.google.cloud.sql.mysql.SocketFactory";
   private static String instanceType;
   private static String connectionName;
+  private static String authenticationType;
+  private static String serviceAccountEmail;
 
   @BeforeClass
   public static void doSetup() {
@@ -46,7 +51,13 @@ public class CloudSQLMySQLConnectorTest extends DBSpecificConnectorBaseTest {
       instanceType = "public";
     }
     connectionName = System.getProperty("connectionName");
+    authenticationType = System.getProperty("authenticationType");
+    serviceAccountEmail = System.getProperty("serviceAccountEmail");
     Assume.assumeFalse(String.format(messageTemplate, "connectionName"), connectionName == null);
+    if (CloudSQLUtil.isIamAuthentication(authenticationType)) {
+      Assume.assumeFalse(String.format(messageTemplate, "serviceAccountEmail"),
+                         Strings.isNullOrEmpty(serviceAccountEmail));
+    }
   }
 
   @Test
@@ -54,7 +65,7 @@ public class CloudSQLMySQLConnectorTest extends DBSpecificConnectorBaseTest {
     test(
       new CloudSQLMySQLConnector(
         new CloudSQLMySQLConnectorConfig(username, password, JDBC_PLUGIN_NAME, connectionArguments, instanceType,
-                                         connectionName, database, null)
+                                         connectionName, database, null, authenticationType, serviceAccountEmail)
       ),
       JDBC_DRIVER_CLASS_NAME,
       CloudSQLMySQLConstants.PLUGIN_NAME
