@@ -178,6 +178,14 @@ public class CloudSQLMySQLSink extends AbstractDBSink<CloudSQLMySQLSink.CloudSQL
     @Nullable
     public String transactionIsolationLevel;
 
+    public CloudSQLMySQLSinkConfig() {
+    }
+
+    CloudSQLMySQLSinkConfig(@Nullable Boolean useConnection, @Nullable CloudSQLMySQLConnectorConfig connection) {
+      this.useConnection = useConnection;
+      this.connection = connection;
+    }
+
     @Override
     public String getTransactionIsolationLevel() {
       return transactionIsolationLevel;

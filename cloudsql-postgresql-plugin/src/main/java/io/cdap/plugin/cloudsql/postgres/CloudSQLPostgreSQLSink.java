@@ -198,6 +198,15 @@ public class CloudSQLPostgreSQLSink extends AbstractDBSink<CloudSQLPostgreSQLSin
     @Nullable
     private String transactionIsolationLevel;
 
+    public CloudSQLPostgreSQLSinkConfig() {
+    }
+
+    CloudSQLPostgreSQLSinkConfig(@Nullable Boolean useConnection,
+                                 @Nullable CloudSQLPostgreSQLConnectorConfig connection) {
+      this.useConnection = useConnection;
+      this.connection = connection;
+    }
+
     @Override
     public String getTransactionIsolationLevel() {
       return transactionIsolationLevel;

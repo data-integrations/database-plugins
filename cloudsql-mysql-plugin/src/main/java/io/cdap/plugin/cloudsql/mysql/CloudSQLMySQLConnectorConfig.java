@@ -130,7 +130,10 @@ public class CloudSQLMySQLConnectorConfig extends AbstractDBConnectorConfig {
   @Nullable
   @Override
   public String getPassword() {
-    return isIamAuthentication() ? CloudSQLUtil.getIamPassword(instanceType) : super.getPassword();
+    if (!isIamAuthentication()) {
+      return super.getPassword();
+    }
+    return getUser() == null ? null : CloudSQLUtil.getIamPassword(instanceType);
   }
 
   /**
@@ -175,16 +178,17 @@ public class CloudSQLMySQLConnectorConfig extends AbstractDBConnectorConfig {
   }
 
   @Override
-  public boolean canConnect() {
-    if (containsMacro(ConnectionConfig.JDBC_PLUGIN_NAME) || containsMacro(CloudSQLUtil.CONNECTION_NAME)
-      || containsMacro(ConnectionConfig.PORT) || containsMacro(ConnectionConfig.DATABASE)) {
-      return false;
-    }
+  protected boolean credentialsResolved() {
     if (!CloudSQLUtil.isAuthenticationValid(authenticationType, instanceType, serviceAccountEmail,
                                             containsMacro(CloudSQLUtil.SERVICE_ACCOUNT_EMAIL))) {
       return false;
     }
-    return isIamAuthentication()
-      || (!containsMacro(ConnectionConfig.USER) && !containsMacro(ConnectionConfig.PASSWORD));
+    return isIamAuthentication() || super.credentialsResolved();
+  }
+
+  @Override
+  public boolean canConnect() {
+    return super.canConnect() && !containsMacro(CloudSQLUtil.CONNECTION_NAME)
+      && !containsMacro(ConnectionConfig.PORT) && !containsMacro(ConnectionConfig.DATABASE);
   }
 }

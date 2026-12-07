@@ -54,7 +54,7 @@ public class CloudSQLUtil {
   public static final String IAM_AUTH_PASSWORD_PLACEHOLDER = "cloudsql-iam-auth";
 
   private static final String SERVICE_ACCOUNT_SUFFIX = ".gserviceaccount.com";
-  private static final Pattern EMAIL_PATTERN = Pattern.compile("[^@\\s]+@[^@\\s]+\\.[^@\\s]+");
+  private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s.]+(\\.[^@\\s.]+)+$");
 
   /**
    * Returns whether IAM database authentication is selected.
@@ -66,28 +66,33 @@ public class CloudSQLUtil {
   }
 
   /**
-   * Returns the Cloud SQL database user name of an IAM principal. PostgreSQL uses the email without the
+   * Returns the lowercase Cloud SQL database user name of an IAM principal. PostgreSQL uses the email without the
    * {@code .gserviceaccount.com} suffix, MySQL uses the part of the email before the {@code @}.
    *
    * @param email IAM principal email, e.g. {@code my-sa@my-project.iam.gserviceaccount.com}
    * @param databaseType {@link #CLOUDSQL_POSTGRESQL} or {@link #CLOUDSQL_MYSQL}
+   * @throws IllegalArgumentException if {@code databaseType} is not {@link #CLOUDSQL_MYSQL} or
+   *   {@link #CLOUDSQL_POSTGRESQL}
    */
   @Nullable
   public static String getIamDatabaseUser(@Nullable String email, String databaseType) {
+    if (!CLOUDSQL_MYSQL.equals(databaseType) && !CLOUDSQL_POSTGRESQL.equals(databaseType)) {
+      throw new IllegalArgumentException(String.format("Unsupported CloudSQL database type: '%s'.", databaseType));
+    }
     if (email == null) {
       return null;
     }
-    String trimmedEmail = email.trim();
-    if (trimmedEmail.isEmpty()) {
+    String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+    if (normalizedEmail.isEmpty()) {
       return null;
     }
     if (CLOUDSQL_MYSQL.equals(databaseType)) {
-      int atIndex = trimmedEmail.indexOf('@');
-      return atIndex < 0 ? trimmedEmail : trimmedEmail.substring(0, atIndex);
+      int atIndex = normalizedEmail.indexOf('@');
+      return atIndex < 0 ? normalizedEmail : normalizedEmail.substring(0, atIndex);
     }
-    return isServiceAccountEmail(trimmedEmail)
-      ? trimmedEmail.substring(0, trimmedEmail.length() - SERVICE_ACCOUNT_SUFFIX.length())
-      : trimmedEmail;
+    return isServiceAccountEmail(normalizedEmail)
+      ? normalizedEmail.substring(0, normalizedEmail.length() - SERVICE_ACCOUNT_SUFFIX.length())
+      : normalizedEmail;
   }
 
   /**
@@ -131,22 +136,8 @@ public class CloudSQLUtil {
   public static boolean isAuthenticationValid(@Nullable String authenticationType, @Nullable String instanceType,
                                               @Nullable String serviceAccountEmail,
                                               boolean serviceAccountEmailIsMacro) {
-    if (!Strings.isNullOrEmpty(authenticationType)
-      && !AUTHENTICATION_TYPE_BASIC.equalsIgnoreCase(authenticationType)
-      && !isIamAuthentication(authenticationType)) {
-      return false;
-    }
-    if (!isIamAuthentication(authenticationType)) {
-      return true;
-    }
-    if (serviceAccountEmailIsMacro || serviceAccountEmail == null) {
-      return false;
-    }
-    String email = serviceAccountEmail.trim();
-    if (email.isEmpty() || !EMAIL_PATTERN.matcher(email).matches()) {
-      return false;
-    }
-    return PRIVATE_INSTANCE.equalsIgnoreCase(instanceType) || isServiceAccountEmail(email);
+    return checkAuthentication(null, authenticationType, instanceType, serviceAccountEmail,
+                               serviceAccountEmailIsMacro);
   }
 
   /**
@@ -161,41 +152,60 @@ public class CloudSQLUtil {
   public static void validateAuthentication(FailureCollector collector, @Nullable String authenticationType,
                                             @Nullable String instanceType, @Nullable String serviceAccountEmail,
                                             boolean serviceAccountEmailIsMacro) {
+    checkAuthentication(collector, authenticationType, instanceType, serviceAccountEmail, serviceAccountEmailIsMacro);
+  }
+
+  private static boolean checkAuthentication(@Nullable FailureCollector collector,
+                                             @Nullable String authenticationType, @Nullable String instanceType,
+                                             @Nullable String serviceAccountEmail,
+                                             boolean serviceAccountEmailIsMacro) {
     if (!Strings.isNullOrEmpty(authenticationType)
       && !AUTHENTICATION_TYPE_BASIC.equalsIgnoreCase(authenticationType)
       && !isIamAuthentication(authenticationType)) {
-      collector.addFailure(String.format("Invalid authentication type '%s'.", authenticationType),
-                           String.format("Use '%s' or '%s'.", AUTHENTICATION_TYPE_BASIC, AUTHENTICATION_TYPE_IAM))
-        .withConfigProperty(AUTHENTICATION_TYPE);
-      return;
+      if (collector != null) {
+        collector.addFailure(String.format("Invalid authentication type '%s'.", authenticationType),
+                             String.format("Use '%s' or '%s'.", AUTHENTICATION_TYPE_BASIC, AUTHENTICATION_TYPE_IAM))
+          .withConfigProperty(AUTHENTICATION_TYPE);
+      }
+      return false;
     }
-    if (!isIamAuthentication(authenticationType) || serviceAccountEmailIsMacro) {
-      return;
+    if (!isIamAuthentication(authenticationType)) {
+      return true;
+    }
+    if (serviceAccountEmailIsMacro) {
+      return false;
     }
     String email = serviceAccountEmail == null ? "" : serviceAccountEmail.trim();
     if (email.isEmpty()) {
-      collector.addFailure("Service Account Email is required for IAM authentication.", null)
-        .withConfigProperty(SERVICE_ACCOUNT_EMAIL);
-      return;
+      if (collector != null) {
+        collector.addFailure("Service Account Email is required for IAM authentication.", null)
+          .withConfigProperty(SERVICE_ACCOUNT_EMAIL);
+      }
+      return false;
     }
     if (!EMAIL_PATTERN.matcher(email).matches()) {
-      collector.addFailure(String.format("Service Account Email '%s' is not a valid email address.", email), null)
-        .withConfigProperty(SERVICE_ACCOUNT_EMAIL);
-      return;
+      if (collector != null) {
+        collector.addFailure(String.format("Service Account Email '%s' is not a valid email address.", email), null)
+          .withConfigProperty(SERVICE_ACCOUNT_EMAIL);
+      }
+      return false;
     }
     if (!PRIVATE_INSTANCE.equalsIgnoreCase(instanceType) && !isServiceAccountEmail(email)) {
-      collector.addFailure(
-          String.format("'%s' is not a service account. IAM authentication to a public instance impersonates a "
-                          + "service account.", email),
-          "Enter a service account email ending with '" + SERVICE_ACCOUNT_SUFFIX + "'.")
-        .withConfigProperty(SERVICE_ACCOUNT_EMAIL);
+      if (collector != null) {
+        collector.addFailure(
+            String.format("'%s' is not a service account. IAM authentication to a public instance impersonates a "
+                            + "service account.", email),
+            "Enter a service account email ending with '" + SERVICE_ACCOUNT_SUFFIX + "'.")
+          .withConfigProperty(SERVICE_ACCOUNT_EMAIL);
+      }
+      return false;
     }
+    return true;
   }
 
   private static boolean isServiceAccountEmail(String email) {
     return email.toLowerCase(Locale.ROOT).endsWith(SERVICE_ACCOUNT_SUFFIX);
   }
-
 
   /**
    * Utility method to check the Connection Name format of a CloudSQL instance.

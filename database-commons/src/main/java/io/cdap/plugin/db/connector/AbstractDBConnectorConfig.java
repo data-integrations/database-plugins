@@ -150,7 +150,10 @@ public abstract class AbstractDBConnectorConfig extends PluginConfig implements 
   }
 
   public boolean canConnect() {
-    return !containsMacro(ConnectionConfig.JDBC_PLUGIN_NAME) && !containsMacro(ConnectionConfig.USER)
-             && !containsMacro(ConnectionConfig.PASSWORD);
+    return !containsMacro(ConnectionConfig.JDBC_PLUGIN_NAME) && credentialsResolved();
+  }
+
+  protected boolean credentialsResolved() {
+    return !containsMacro(ConnectionConfig.USER) && !containsMacro(ConnectionConfig.PASSWORD);
   }
 }
