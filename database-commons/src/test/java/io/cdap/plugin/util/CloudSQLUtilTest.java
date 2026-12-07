@@ -42,98 +42,111 @@ public class CloudSQLUtilTest {
     Assert.assertEquals("my-sa@my-project.iam",
                         CloudSQLUtil.getIamDatabaseUser(SERVICE_ACCOUNT, CloudSQLUtil.CLOUDSQL_POSTGRESQL));
     Assert.assertEquals("my-sa@my-project.iam",
-                        CloudSQLUtil.getIamDatabaseUser("my-sa@my-project.iam.GSERVICEACCOUNT.COM",
+                        CloudSQLUtil.getIamDatabaseUser("My-SA@My-Project.iam.GSERVICEACCOUNT.COM",
                                                         CloudSQLUtil.CLOUDSQL_POSTGRESQL));
-    Assert.assertEquals("my-sa", CloudSQLUtil.getIamDatabaseUser(SERVICE_ACCOUNT, CloudSQLUtil.CLOUDSQL_MYSQL));
+    Assert.assertEquals("my-sa",
+                        CloudSQLUtil.getIamDatabaseUser("My-SA@My-Project.iam.gserviceaccount.com",
+                                                        CloudSQLUtil.CLOUDSQL_MYSQL));
     Assert.assertEquals("user@example.com",
-                        CloudSQLUtil.getIamDatabaseUser(" user@example.com ", CloudSQLUtil.CLOUDSQL_POSTGRESQL));
-    Assert.assertEquals("user", CloudSQLUtil.getIamDatabaseUser("user@example.com", CloudSQLUtil.CLOUDSQL_MYSQL));
+                        CloudSQLUtil.getIamDatabaseUser(" User@Example.COM ", CloudSQLUtil.CLOUDSQL_POSTGRESQL));
+    Assert.assertEquals("user", CloudSQLUtil.getIamDatabaseUser("User@Example.COM", CloudSQLUtil.CLOUDSQL_MYSQL));
     Assert.assertNull(CloudSQLUtil.getIamDatabaseUser(null, CloudSQLUtil.CLOUDSQL_MYSQL));
     Assert.assertNull(CloudSQLUtil.getIamDatabaseUser("", CloudSQLUtil.CLOUDSQL_POSTGRESQL));
     Assert.assertNull(CloudSQLUtil.getIamDatabaseUser("   ", CloudSQLUtil.CLOUDSQL_POSTGRESQL));
   }
 
   @Test
+  public void testIamDatabaseUserRejectsUnsupportedDatabaseType() {
+    Assert.assertThrows(IllegalArgumentException.class,
+                        () -> CloudSQLUtil.getIamDatabaseUser(SERVICE_ACCOUNT, "Oracle"));
+    Assert.assertThrows(IllegalArgumentException.class,
+                        () -> CloudSQLUtil.getIamDatabaseUser(SERVICE_ACCOUNT, null));
+  }
+
+  @Test
   public void testIamPassword() {
-    Assert.assertEquals(CloudSQLUtil.IAM_AUTH_PASSWORD_PLACEHOLDER,
-                        CloudSQLUtil.getIamPassword(CloudSQLUtil.PUBLIC_INSTANCE));
-    Assert.assertEquals(CloudSQLUtil.IAM_AUTH_PASSWORD_PLACEHOLDER, CloudSQLUtil.getIamPassword(null));
-    Assert.assertNull(CloudSQLUtil.getIamPassword(CloudSQLUtil.PRIVATE_INSTANCE));
+    Assert.assertEquals("cloudsql-iam-auth", CloudSQLUtil.getIamPassword("public"));
+    Assert.assertEquals("cloudsql-iam-auth", CloudSQLUtil.getIamPassword(null));
+    Assert.assertNull(CloudSQLUtil.getIamPassword("private"));
   }
 
   @Test
   public void testIamConnectionArgumentsForPublicInstance() {
-    Map<String, String> arguments =
-      CloudSQLUtil.getIamConnectionArguments(CloudSQLUtil.PUBLIC_INSTANCE, SERVICE_ACCOUNT);
+    Map<String, String> arguments = CloudSQLUtil.getIamConnectionArguments("public", SERVICE_ACCOUNT);
     Assert.assertEquals(2, arguments.size());
-    Assert.assertEquals("true", arguments.get(CloudSQLUtil.ENABLE_IAM_AUTH_PROPERTY));
-    Assert.assertEquals(SERVICE_ACCOUNT, arguments.get(CloudSQLUtil.TARGET_PRINCIPAL_PROPERTY));
-    Assert.assertTrue(CloudSQLUtil.getIamConnectionArguments(CloudSQLUtil.PUBLIC_INSTANCE, "   ").isEmpty());
+    Assert.assertEquals("true", arguments.get("enableIamAuth"));
+    Assert.assertEquals(SERVICE_ACCOUNT, arguments.get("cloudSqlTargetPrincipal"));
+    Assert.assertTrue(CloudSQLUtil.getIamConnectionArguments("public", "   ").isEmpty());
   }
 
   @Test
   public void testIamConnectionArgumentsForPrivateInstance() {
-    Assert.assertTrue(CloudSQLUtil.getIamConnectionArguments(CloudSQLUtil.PRIVATE_INSTANCE, SERVICE_ACCOUNT)
-                        .isEmpty());
+    Assert.assertTrue(CloudSQLUtil.getIamConnectionArguments("private", SERVICE_ACCOUNT).isEmpty());
   }
 
   @Test
   public void testValidateBasicAuthentication() {
-    Assert.assertTrue(validate(null, CloudSQLUtil.PUBLIC_INSTANCE, null, false).isEmpty());
-    Assert.assertTrue(validate("", CloudSQLUtil.PUBLIC_INSTANCE, null, false).isEmpty());
-    Assert.assertTrue(validate("basic", CloudSQLUtil.PUBLIC_INSTANCE, null, false).isEmpty());
+    Assert.assertTrue(validate(null, "public", null, false).isEmpty());
+    Assert.assertTrue(validate("", "public", null, false).isEmpty());
+    Assert.assertTrue(validate("basic", "public", null, false).isEmpty());
   }
 
   @Test
   public void testValidateInvalidAuthenticationType() {
-    assertSingleFailure(validate("oauth", CloudSQLUtil.PUBLIC_INSTANCE, null, false),
-                        CloudSQLUtil.AUTHENTICATION_TYPE);
+    ValidationFailure failure = assertSingleFailure(validate("oauth", "public", null, false), "authenticationType");
+    Assert.assertEquals("Invalid authentication type 'oauth'.", failure.getMessage());
   }
 
   @Test
   public void testValidateIamAuthentication() {
-    Assert.assertTrue(validate("iam", CloudSQLUtil.PUBLIC_INSTANCE, SERVICE_ACCOUNT, false).isEmpty());
-    Assert.assertTrue(validate("iam", CloudSQLUtil.PUBLIC_INSTANCE, "my-sa@my-project.iam.GSERVICEACCOUNT.COM",
-                               false).isEmpty());
-    Assert.assertTrue(validate("iam", CloudSQLUtil.PRIVATE_INSTANCE, SERVICE_ACCOUNT, false).isEmpty());
-    Assert.assertTrue(validate("iam", CloudSQLUtil.PRIVATE_INSTANCE, "user@example.com", false).isEmpty());
-    Assert.assertTrue(validate("iam", CloudSQLUtil.PUBLIC_INSTANCE, "${sa}", true).isEmpty());
+    Assert.assertTrue(validate("iam", "public", SERVICE_ACCOUNT, false).isEmpty());
+    Assert.assertTrue(validate("iam", "public", "My-SA@My-Project.iam.GSERVICEACCOUNT.COM", false).isEmpty());
+    Assert.assertTrue(validate("iam", "private", SERVICE_ACCOUNT, false).isEmpty());
+    Assert.assertTrue(validate("iam", "private", "user@example.com", false).isEmpty());
+    Assert.assertTrue(validate("iam", "public", "${sa}", true).isEmpty());
   }
 
   @Test
   public void testValidateIamAuthenticationWithoutServiceAccount() {
-    assertSingleFailure(validate("iam", CloudSQLUtil.PUBLIC_INSTANCE, null, false),
-                        CloudSQLUtil.SERVICE_ACCOUNT_EMAIL);
-    List<ValidationFailure> blankFailures = validate("iam", CloudSQLUtil.PUBLIC_INSTANCE, "   ", false);
-    assertSingleFailure(blankFailures, CloudSQLUtil.SERVICE_ACCOUNT_EMAIL);
-    Assert.assertTrue(blankFailures.get(0).getMessage().contains("required"));
+    ValidationFailure nullFailure = assertSingleFailure(validate("iam", "public", null, false), "serviceAccountEmail");
+    Assert.assertEquals("Service Account Email is required for IAM authentication.", nullFailure.getMessage());
+    ValidationFailure blankFailure =
+      assertSingleFailure(validate("iam", "public", "   ", false), "serviceAccountEmail");
+    Assert.assertEquals("Service Account Email is required for IAM authentication.", blankFailure.getMessage());
   }
 
   @Test
   public void testValidateIamAuthenticationWithInvalidEmail() {
-    assertSingleFailure(validate("iam", CloudSQLUtil.PRIVATE_INSTANCE, "not-an-email", false),
-                        CloudSQLUtil.SERVICE_ACCOUNT_EMAIL);
+    for (String invalid : new String[]{"not-an-email", "foo@.gserviceaccount.com", "foo@bar..com", "foo@bar.com."}) {
+      ValidationFailure failure =
+        assertSingleFailure(validate("iam", "public", invalid, false), "serviceAccountEmail");
+      Assert.assertEquals(String.format("Service Account Email '%s' is not a valid email address.", invalid),
+                          failure.getMessage());
+      Assert.assertFalse("Expected invalid email: " + invalid,
+                         CloudSQLUtil.isAuthenticationValid("iam", "public", invalid, false));
+    }
   }
 
   @Test
   public void testValidateIamAuthenticationPublicInstanceRequiresServiceAccount() {
-    assertSingleFailure(validate("iam", CloudSQLUtil.PUBLIC_INSTANCE, "user@example.com", false),
-                        CloudSQLUtil.SERVICE_ACCOUNT_EMAIL);
+    ValidationFailure failure =
+      assertSingleFailure(validate("iam", "public", "user@example.com", false), "serviceAccountEmail");
+    Assert.assertEquals("'user@example.com' is not a service account. IAM authentication to a public instance "
+                          + "impersonates a service account.", failure.getMessage());
   }
 
   @Test
   public void testIsAuthenticationValid() {
-    Assert.assertTrue(CloudSQLUtil.isAuthenticationValid(null, CloudSQLUtil.PUBLIC_INSTANCE, null, false));
-    Assert.assertTrue(CloudSQLUtil.isAuthenticationValid("", CloudSQLUtil.PUBLIC_INSTANCE, null, false));
-    Assert.assertTrue(CloudSQLUtil.isAuthenticationValid("basic", CloudSQLUtil.PUBLIC_INSTANCE, null, false));
-    Assert.assertFalse(CloudSQLUtil.isAuthenticationValid("oauth", CloudSQLUtil.PUBLIC_INSTANCE, null, false));
-    Assert.assertTrue(CloudSQLUtil.isAuthenticationValid("iam", CloudSQLUtil.PUBLIC_INSTANCE, SERVICE_ACCOUNT, false));
-    Assert.assertTrue(CloudSQLUtil.isAuthenticationValid("iam", CloudSQLUtil.PRIVATE_INSTANCE, "user@example.com",
-                                                         false));
-    Assert.assertFalse(CloudSQLUtil.isAuthenticationValid("iam", CloudSQLUtil.PUBLIC_INSTANCE, "${sa}", true));
-    Assert.assertFalse(CloudSQLUtil.isAuthenticationValid("iam", CloudSQLUtil.PUBLIC_INSTANCE, "   ", false));
-    Assert.assertFalse(CloudSQLUtil.isAuthenticationValid("iam", CloudSQLUtil.PUBLIC_INSTANCE, "user@example.com",
-                                                          false));
+    Assert.assertTrue(CloudSQLUtil.isAuthenticationValid(null, "public", null, false));
+    Assert.assertTrue(CloudSQLUtil.isAuthenticationValid("", "public", null, false));
+    Assert.assertTrue(CloudSQLUtil.isAuthenticationValid("basic", "public", null, false));
+    Assert.assertFalse(CloudSQLUtil.isAuthenticationValid("oauth", "public", null, false));
+    Assert.assertTrue(CloudSQLUtil.isAuthenticationValid("iam", "public", SERVICE_ACCOUNT, false));
+    Assert.assertTrue(CloudSQLUtil.isAuthenticationValid("iam", "private", "user@example.com", false));
+    Assert.assertFalse(CloudSQLUtil.isAuthenticationValid("iam", "public", "${sa}", true));
+    Assert.assertFalse(CloudSQLUtil.isAuthenticationValid("iam", "public", "   ", false));
+    Assert.assertFalse(CloudSQLUtil.isAuthenticationValid("iam", "public", "user@example.com", false));
+    Assert.assertFalse(CloudSQLUtil.isAuthenticationValid("iam", "public", "foo@.gserviceaccount.com", false));
   }
 
   private static List<ValidationFailure> validate(String authenticationType, String instanceType,
@@ -143,9 +156,11 @@ public class CloudSQLUtilTest {
     return collector.getValidationFailures();
   }
 
-  private static void assertSingleFailure(List<ValidationFailure> failures, String property) {
+  private static ValidationFailure assertSingleFailure(List<ValidationFailure> failures, String property) {
     Assert.assertEquals(1, failures.size());
-    Assert.assertEquals(property, failures.get(0).getCauses().get(0)
-      .getAttribute(CauseAttributes.STAGE_CONFIG));
+    ValidationFailure failure = failures.get(0);
+    Assert.assertEquals(1, failure.getCauses().size());
+    Assert.assertEquals(property, failure.getCauses().get(0).getAttribute(CauseAttributes.STAGE_CONFIG));
+    return failure;
   }
 }

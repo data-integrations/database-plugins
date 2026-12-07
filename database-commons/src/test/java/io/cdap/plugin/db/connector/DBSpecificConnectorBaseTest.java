@@ -35,7 +35,6 @@ import io.cdap.cdap.etl.api.connector.SampleRequest;
 import io.cdap.cdap.etl.api.validation.ValidationException;
 import io.cdap.cdap.etl.mock.common.MockConnectorConfigurer;
 import io.cdap.cdap.etl.mock.common.MockConnectorContext;
-import io.cdap.plugin.util.CloudSQLUtil;
 import org.apache.hadoop.conf.Configurable;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.mapreduce.InputFormat;
@@ -100,7 +99,7 @@ public abstract class DBSpecificConnectorBaseTest {
       port = Integer.parseInt(portStr);
     }
 
-    boolean isIamAuth = CloudSQLUtil.isIamAuthentication(System.getProperty("authenticationType"));
+    boolean isIamAuth = "iam".equalsIgnoreCase(System.getProperty("authenticationType"));
 
     username = System.getProperty("username");
     Assume.assumeFalse(String.format(messageTemplate, "username"), !isIamAuth && username == null);

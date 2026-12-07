@@ -127,7 +127,10 @@ public class CloudSQLPostgreSQLConnectorConfig extends AbstractDBConnectorConfig
   @Nullable
   @Override
   public String getPassword() {
-    return isIamAuthentication() ? CloudSQLUtil.getIamPassword(instanceType) : super.getPassword();
+    if (!isIamAuthentication()) {
+      return super.getPassword();
+    }
+    return getUser() == null ? null : CloudSQLUtil.getIamPassword(instanceType);
   }
 
   /**

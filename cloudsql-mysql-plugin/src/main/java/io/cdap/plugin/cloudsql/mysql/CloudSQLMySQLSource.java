@@ -162,6 +162,17 @@ public class CloudSQLMySQLSource extends AbstractDBSource<CloudSQLMySQLSource.Cl
 
     private static final String DEFAULT_TRANSACTION_ISOLATION_LEVEL = "TRANSACTION_REPEATABLE_READ";
 
+    public CloudSQLMySQLSourceConfig() {
+    }
+
+    CloudSQLMySQLSourceConfig(@Nullable Boolean useConnection, @Nullable CloudSQLMySQLConnectorConfig connection,
+                              @Nullable String importQuery, @Nullable Integer numSplits) {
+      this.useConnection = useConnection;
+      this.connection = connection;
+      this.importQuery = importQuery;
+      this.numSplits = numSplits;
+    }
+
     @Override
     protected Map<String, String> getDBSpecificArguments() {
       if (getFetchSize() == null || getFetchSize() <= 0) {

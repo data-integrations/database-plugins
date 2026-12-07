@@ -79,7 +79,12 @@ For both instance types:
 and at runtime. In addition to the steps above:
 - Grant the Data Fusion service agent (`service-<project-number>@gcp-sa-datafusion.iam.gserviceaccount.com`) and
   the Dataproc service account used to run pipelines the `Service Account Token Creator` role on the service account.
-- Use a JDBC driver built from Cloud SQL socket factory version 1.14.0 or later.
+  If you specify the Dataproc service account itself as **Service Account Email**, it still needs
+  `Service Account Token Creator` on itself because `cloudSqlTargetPrincipal` always impersonates via
+  `generateAccessToken`.
+- Use a JDBC driver built from Cloud SQL socket factory version 1.14.0 or later. Starting with v1.14.0, prebuilt
+  `jar-with-dependencies` artifacts are no longer published on GitHub Releases; assemble a shaded JAR containing
+  `com.google.cloud.sql:mysql-socket-factory-connector-j-8` (1.14.0+) and the MySQL JDBC driver from Maven Central.
 
 **Private instance:** the Cloud SQL Auth Proxy performs the IAM login. Start the proxy (version 2) with the
 `--auto-iam-authn` flag, running as the service account in Service Account Email (for example, the VM's service

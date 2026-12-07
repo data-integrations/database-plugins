@@ -167,7 +167,10 @@ public class CloudSQLMySQLAction extends AbstractDBAction {
 
     @Override
     public String getPassword() {
-      return isIamAuthentication() ? CloudSQLUtil.getIamPassword(instanceType) : super.getPassword();
+      if (!isIamAuthentication()) {
+        return super.getPassword();
+      }
+      return getUser() == null ? null : CloudSQLUtil.getIamPassword(instanceType);
     }
 
     /**
