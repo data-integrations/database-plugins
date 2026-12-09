@@ -83,10 +83,11 @@
     <guava.version>33.8.0-jre</guava.version>
     <hadoop.version>3.3.6</hadoop.version>
     <hsql.version>2.2.4</hsql.version>
+    <jackson.version>2.23.0</jackson.version>
     <junit.version>4.13</junit.version>
     <mockrunner.version>2.0.1</mockrunner.version>
     <mockito.version>3.3.3</mockito.version>
-    <slf4j.version>1.7.5</slf4j.version>
+    <slf4j.version>2.0.20</slf4j.version>
     <twill.version>0.9.0</twill.version>
     <mockito.version>2.24.0</mockito.version>
     <!-- For plugins that don't require jdbc driver for tests -->
@@ -120,6 +121,13 @@
 
   <dependencyManagement>
     <dependencies>
+      <dependency>
+        <groupId>com.fasterxml.jackson</groupId>
+        <artifactId>jackson-bom</artifactId>
+        <version>${jackson.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
       <dependency>
         <groupId>org.slf4j</groupId>
         <artifactId>slf4j-api</artifactId>
