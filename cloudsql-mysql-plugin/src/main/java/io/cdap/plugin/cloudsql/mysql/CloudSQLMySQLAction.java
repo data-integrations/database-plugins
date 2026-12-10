@@ -16,7 +16,6 @@
 
 package io.cdap.plugin.cloudsql.mysql;
 
-import com.google.common.collect.ImmutableMap;
 import io.cdap.cdap.api.annotation.Description;
 import io.cdap.cdap.api.annotation.Macro;
 import io.cdap.cdap.api.annotation.Name;
@@ -24,11 +23,13 @@ import io.cdap.cdap.api.annotation.Plugin;
 import io.cdap.cdap.etl.api.FailureCollector;
 import io.cdap.cdap.etl.api.PipelineConfigurer;
 import io.cdap.cdap.etl.api.action.Action;
+import io.cdap.cdap.etl.api.action.ActionContext;
 import io.cdap.plugin.db.ConnectionConfig;
 import io.cdap.plugin.db.action.AbstractDBAction;
 import io.cdap.plugin.db.action.QueryConfig;
 import io.cdap.plugin.util.CloudSQLUtil;
 
+import java.util.HashMap;
 import java.util.Map;
 import javax.annotation.Nullable;
 
@@ -58,8 +59,17 @@ public class CloudSQLMySQLAction extends AbstractDBAction {
           cloudsqlMysqlActionConfig.connectionName,
           CloudSQLUtil.CLOUDSQL_MYSQL);
     }
+    cloudsqlMysqlActionConfig.validateAuthentication(failureCollector);
     
     super.configurePipeline(pipelineConfigurer);
+  }
+
+  @Override
+  public void run(ActionContext context) throws Exception {
+    FailureCollector failureCollector = context.getFailureCollector();
+    cloudsqlMysqlActionConfig.validateAuthentication(failureCollector);
+    failureCollector.getOrThrowException();
+    super.run(context);
   }
 
   /** Mysql Action Config. */
@@ -101,6 +111,20 @@ public class CloudSQLMySQLAction extends AbstractDBAction {
     @Nullable
     public String instanceType;
 
+    @Name(CloudSQLUtil.AUTHENTICATION_TYPE)
+    @Description("How to authenticate to the database. 'basic' uses the username and password. 'iam' uses Cloud "
+        + "SQL IAM database authentication as the service account in Service Account Email.")
+    @Nullable
+    public String authenticationType;
+
+    @Name(CloudSQLUtil.SERVICE_ACCOUNT_EMAIL)
+    @Description("Email of the IAM principal to log in as when the authentication type is 'iam'. For a public "
+        + "instance, this is the service account that Data Fusion impersonates. For a private instance, this is "
+        + "the identity the Cloud SQL Auth Proxy runs as. The database username is derived from this email.")
+    @Macro
+    @Nullable
+    public String serviceAccountEmail;
+
     @Override
     public String getConnectionString() {
       if (CloudSQLUtil.PRIVATE_INSTANCE.equalsIgnoreCase(instanceType)) {
@@ -123,8 +147,40 @@ public class CloudSQLMySQLAction extends AbstractDBAction {
 
     @Override
     public Map<String, String> getDBSpecificArguments() {
-      return ImmutableMap.of(
-          CloudSQLMySQLConstants.CONNECTION_TIMEOUT, String.valueOf(connectionTimeout));
+      Map<String, String> arguments = new HashMap<>();
+      arguments.put(CloudSQLMySQLConstants.CONNECTION_TIMEOUT, String.valueOf(connectionTimeout));
+      if (isIamAuthentication()) {
+        arguments.putAll(CloudSQLUtil.getIamConnectionArguments(instanceType, serviceAccountEmail));
+      }
+      return arguments;
+    }
+
+    public boolean isIamAuthentication() {
+      return CloudSQLUtil.isIamAuthentication(authenticationType);
+    }
+
+    @Override
+    public String getUser() {
+      return isIamAuthentication()
+          ? CloudSQLUtil.getIamDatabaseUser(serviceAccountEmail, CloudSQLUtil.CLOUDSQL_MYSQL) : super.getUser();
+    }
+
+    @Override
+    public String getPassword() {
+      if (!isIamAuthentication()) {
+        return super.getPassword();
+      }
+      return getUser() == null ? null : CloudSQLUtil.getIamPassword(instanceType);
+    }
+
+    /**
+     * Validates the authentication properties.
+     *
+     * @param collector failure collector
+     */
+    public void validateAuthentication(FailureCollector collector) {
+      CloudSQLUtil.validateAuthentication(collector, authenticationType, instanceType, serviceAccountEmail,
+                                          containsMacro(CloudSQLUtil.SERVICE_ACCOUNT_EMAIL));
     }
 
     public boolean canConnect() {
