@@ -97,15 +97,16 @@ public class DatabricksConnectorConfig extends AbstractDBConnectorConfig {
   @Nullable
   @Override
   public String getUser() {
-    if (Strings.isNullOrEmpty(user) && !Strings.isNullOrEmpty(password)) {
-      return "token";
+    if (user == null || user.trim().isEmpty()) {
+      return !Strings.isNullOrEmpty(password) ? "token" : null;
     }
     return user;
   }
 
   @Override
   public Properties getConnectionArgumentsProperties() {
-    return getConnectionArgumentsProperties(connectionArguments, getUser(), getPassword());
+    return getConnectionArgumentsProperties(connectionArguments, Strings.emptyToNull(getUser()),
+                                            Strings.emptyToNull(getPassword()));
   }
 
   @Nullable
