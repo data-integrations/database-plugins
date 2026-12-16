@@ -44,10 +44,14 @@ public class QuoteIdentifierTest {
   public void testEmptyNullAndEmbeddedNul() {
     Assert.assertEquals("\"\"", AbstractDBSpecificConnector.quoteIdentifier("", '"'));
     Assert.assertEquals("``", DBUtils.quoteIdentifier("", '`'));
-    Assert.assertThrows(NullPointerException.class,
-                        () -> AbstractDBSpecificConnector.quoteIdentifier(null, '"'));
-    Assert.assertThrows(NullPointerException.class,
-                        () -> DBUtils.quoteIdentifier(null, '"'));
+    IllegalArgumentException connectorEx = Assert.assertThrows(
+      IllegalArgumentException.class,
+      () -> AbstractDBSpecificConnector.quoteIdentifier(null, '"'));
+    Assert.assertEquals("SQL identifier must not be null.", connectorEx.getMessage());
+    IllegalArgumentException utilEx = Assert.assertThrows(
+      IllegalArgumentException.class,
+      () -> DBUtils.quoteIdentifier(null, '"'));
+    Assert.assertEquals("SQL identifier must not be null.", utilEx.getMessage());
     Assert.assertThrows(IllegalArgumentException.class,
                         () -> AbstractDBSpecificConnector.quoteIdentifier("a\0b", '"'));
     Assert.assertThrows(IllegalArgumentException.class,
@@ -85,9 +89,9 @@ public class QuoteIdentifierTest {
                         connector.getTableName("my_db", "my_schema", "my_table"));
     Assert.assertEquals("\"db\"\"1\".\"sch\"\"2\".\"tbl\"\"3\"",
                         connector.getTableName("db\"1", "sch\"2", "tbl\"3"));
-    Assert.assertThrows(NullPointerException.class,
+    Assert.assertThrows(IllegalArgumentException.class,
                         () -> connector.getTableName(null, "my_schema", "my_table"));
-    Assert.assertThrows(NullPointerException.class,
+    Assert.assertThrows(IllegalArgumentException.class,
                         () -> connector.getTableName("my_db", "my_schema", null));
   }
 
