@@ -119,7 +119,9 @@ public class DatabricksConnector extends AbstractDBSpecificConnector<DatabricksD
 
   @Override
   protected String getTableName(@Nullable String database, @Nullable String schema, String table) {
-    Objects.requireNonNull(table, "table to quote must not be null");
+    if (table == null) {
+      throw new IllegalArgumentException("Table name must not be null.");
+    }
     return Stream.of(database, schema, table)
       .filter(Objects::nonNull)
       .map(part -> quoteIdentifier(part, '`'))

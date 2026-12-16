@@ -38,7 +38,7 @@ public class DatabricksConnectorUnitTest {
                         CONNECTOR.getTableName(null, "default", "my_table"));
     Assert.assertEquals("`my_table`",
                         CONNECTOR.getTableName(null, null, "my_table"));
-    Assert.assertThrows(NullPointerException.class,
+    Assert.assertThrows(IllegalArgumentException.class,
                         () -> CONNECTOR.getTableName("main", "default", null));
   }
 
