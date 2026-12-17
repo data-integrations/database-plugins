@@ -99,11 +99,13 @@ public abstract class DBSpecificConnectorBaseTest {
       port = Integer.parseInt(portStr);
     }
 
+    boolean isIamAuth = "iam".equalsIgnoreCase(System.getProperty("authenticationType"));
+
     username = System.getProperty("username");
-    Assume.assumeFalse(String.format(messageTemplate, "username"), username == null);
+    Assume.assumeFalse(String.format(messageTemplate, "username"), !isIamAuth && username == null);
 
     password = System.getProperty("password");
-    Assume.assumeFalse(String.format(messageTemplate, "password"), password == null);
+    Assume.assumeFalse(String.format(messageTemplate, "password"), !isIamAuth && password == null);
 
     database = System.getProperty("database.name");
     Assume.assumeFalse(String.format(messageTemplate, "database name"), database == null);
