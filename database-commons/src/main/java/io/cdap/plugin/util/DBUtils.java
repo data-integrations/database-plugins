@@ -296,11 +296,13 @@ public final class DBUtils {
 
   /**
    * Wraps the given SQL identifier in the given quote character, doubling any embedded quote characters and rejecting
-   * embedded NUL characters so that a user-supplied database, schema, table, or column name cannot break out of the
-   * quoted identifier or truncate SQL strings.
+   * null or embedded NUL characters so that a user-supplied database, schema, table, or column name cannot break out
+   * of the quoted identifier or truncate SQL strings.
    */
   public static String quoteIdentifier(String identifier, char quote) {
-    Objects.requireNonNull(identifier, "identifier to quote must not be null");
+    if (identifier == null) {
+      throw new IllegalArgumentException("SQL identifier must not be null.");
+    }
     if (identifier.indexOf('\0') >= 0) {
       throw new IllegalArgumentException("SQL identifier must not contain NUL characters.");
     }
