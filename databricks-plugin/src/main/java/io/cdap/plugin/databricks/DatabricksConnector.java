@@ -30,6 +30,7 @@ import io.cdap.cdap.etl.api.connector.SampleType;
 import io.cdap.plugin.common.Constants;
 import io.cdap.plugin.common.ReferenceNames;
 import io.cdap.plugin.common.db.DBConnectorPath;
+import io.cdap.plugin.common.util.ExceptionUtils;
 import io.cdap.plugin.db.NoOpCommitConnection;
 import io.cdap.plugin.db.SchemaReader;
 import io.cdap.plugin.db.TransactionIsolationLevel;
@@ -37,15 +38,20 @@ import io.cdap.plugin.db.connector.AbstractDBSpecificConnector;
 import io.cdap.plugin.db.connector.DBSpecificPath;
 import org.apache.hadoop.io.LongWritable;
 import org.apache.hadoop.mapreduce.lib.db.DBWritable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Properties;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
@@ -59,9 +65,11 @@ import javax.annotation.Nullable;
 @Category("Database")
 public class DatabricksConnector extends AbstractDBSpecificConnector<DatabricksDBRecord> {
   public static final String NAME = DatabricksConstants.PLUGIN_NAME;
-  private final DatabricksConnectorConfig config;
+  private static final Set<String> SENSITIVE_ARG_SUBSTRINGS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+    "password", "pwd", "passphrase", "secret", "token", "credential", "authorization", "apikey", "privatekey"
+  )));
 
-  private static final Logger LOG = LoggerFactory.getLogger(DatabricksConnector.class);
+  private final DatabricksConnectorConfig config;
 
   public DatabricksConnector(DatabricksConnectorConfig config) {
     super(config);
@@ -75,26 +83,92 @@ public class DatabricksConnector extends AbstractDBSpecificConnector<DatabricksD
 
   @Override
   protected Connection getConnection(DBConnectorPath path) {
-    Connection connection = super.getConnection(path);
-    try {
-      connection.setTransactionIsolation(
-        TransactionIsolationLevel.getLevel(getTransactionIsolationLevel()));
-    } catch (SQLException e) {
-      LOG.warn("Failed to set transaction isolation level to {}", getTransactionIsolationLevel(), e);
-    }
-    return new NoOpCommitConnection(connection);
+    String isolationLevelName = getTransactionIsolationLevel();
+    int isolationLevel = TransactionIsolationLevel.getLevel(isolationLevelName);
+    return configureConnection(super.getConnection(path), isolationLevelName, isolationLevel);
   }
 
   @Override
   protected Connection getConnection() {
-    Connection connection = super.getConnection();
+    String isolationLevelName = getTransactionIsolationLevel();
+    int isolationLevel = TransactionIsolationLevel.getLevel(isolationLevelName);
+    return configureConnection(super.getConnection(), isolationLevelName, isolationLevel);
+  }
+
+  @Override
+  protected Connection getConnection(String connectionString, @Nullable Properties connectionArguments) {
+    Properties args = connectionArguments == null ? new Properties() : connectionArguments;
     try {
-      connection.setTransactionIsolation(
-        TransactionIsolationLevel.getLevel(getTransactionIsolationLevel()));
+      return DriverManager.getConnection(connectionString, args);
     } catch (SQLException e) {
-      LOG.warn("Failed to set transaction isolation level to {}", getTransactionIsolationLevel(), e);
+      String sanitizedConnectionString = sanitizeConnectionString(connectionString);
+      Properties sanitizedArgs = sanitizeConnectionArguments(args);
+      String rootCause = ExceptionUtils.getRootCauseMessage(e);
+      if (rootCause != null && connectionString != null && !connectionString.equals(sanitizedConnectionString)) {
+        rootCause = rootCause.replace(connectionString, sanitizedConnectionString);
+      }
+      throw new IllegalArgumentException(
+        String.format("Failed to create connection to database via connection string: %s and arguments: %s. Error: %s.",
+                      sanitizedConnectionString, sanitizedArgs, rootCause), e);
+    }
+  }
+
+  private Connection configureConnection(Connection connection, String isolationLevelName, int isolationLevel) {
+    try {
+      connection.setTransactionIsolation(isolationLevel);
+    } catch (SQLException e) {
+      try {
+        connection.close();
+      } catch (SQLException closeException) {
+        e.addSuppressed(closeException);
+      }
+      throw new IllegalArgumentException(
+        String.format("Failed to set transaction isolation level to '%s'. Error: %s.",
+                      isolationLevelName, ExceptionUtils.getRootCauseMessage(e)), e);
     }
     return new NoOpCommitConnection(connection);
+  }
+
+  private static Properties sanitizeConnectionArguments(Properties connectionArguments) {
+    Properties sanitized = new Properties();
+    for (String key : connectionArguments.stringPropertyNames()) {
+      if (!isSensitiveArgument(key)) {
+        sanitized.setProperty(key, connectionArguments.getProperty(key));
+      }
+    }
+    return sanitized;
+  }
+
+  @Nullable
+  private static String sanitizeConnectionString(@Nullable String connectionString) {
+    if (connectionString == null || connectionString.indexOf(';') < 0) {
+      return connectionString;
+    }
+    String[] parts = connectionString.split(";", -1);
+    StringBuilder sanitized = new StringBuilder(parts[0]);
+    for (int i = 1; i < parts.length; i++) {
+      String part = parts[i];
+      int eqIndex = part.indexOf('=');
+      if (eqIndex > 0 && isSensitiveArgument(part.substring(0, eqIndex))) {
+        continue;
+      }
+      sanitized.append(';').append(part);
+    }
+    return sanitized.toString();
+  }
+
+  private static boolean isSensitiveArgument(String key) {
+    String lower = key.trim().toLowerCase(Locale.ROOT);
+    if (lower.startsWith("http.header.")) {
+      return true;
+    }
+    String normalized = lower.replace("_", "").replace("-", "");
+    for (String sensitive : SENSITIVE_ARG_SUBSTRINGS) {
+      if (normalized.contains(sensitive)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   @Override
