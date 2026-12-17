@@ -101,10 +101,15 @@ public class DatabricksConnector extends AbstractDBSpecificConnector<DatabricksD
     try {
       return DriverManager.getConnection(connectionString, args);
     } catch (SQLException e) {
+      String sanitizedConnectionString = sanitizeConnectionString(connectionString);
       Properties sanitizedArgs = sanitizeConnectionArguments(args);
+      String rootCause = ExceptionUtils.getRootCauseMessage(e);
+      if (rootCause != null && connectionString != null && !connectionString.equals(sanitizedConnectionString)) {
+        rootCause = rootCause.replace(connectionString, sanitizedConnectionString);
+      }
       throw new IllegalArgumentException(
         String.format("Failed to create connection to database via connection string: %s and arguments: %s. Error: %s.",
-                      connectionString, sanitizedArgs, ExceptionUtils.getRootCauseMessage(e)), e);
+                      sanitizedConnectionString, sanitizedArgs, rootCause), e);
     }
   }
 
@@ -134,8 +139,30 @@ public class DatabricksConnector extends AbstractDBSpecificConnector<DatabricksD
     return sanitized;
   }
 
+  @Nullable
+  private static String sanitizeConnectionString(@Nullable String connectionString) {
+    if (connectionString == null || connectionString.indexOf(';') < 0) {
+      return connectionString;
+    }
+    String[] parts = connectionString.split(";", -1);
+    StringBuilder sanitized = new StringBuilder(parts[0]);
+    for (int i = 1; i < parts.length; i++) {
+      String part = parts[i];
+      int eqIndex = part.indexOf('=');
+      if (eqIndex > 0 && isSensitiveArgument(part.substring(0, eqIndex))) {
+        continue;
+      }
+      sanitized.append(';').append(part);
+    }
+    return sanitized.toString();
+  }
+
   private static boolean isSensitiveArgument(String key) {
-    String normalized = key.toLowerCase(Locale.ROOT).replace("_", "").replace("-", "");
+    String lower = key.trim().toLowerCase(Locale.ROOT);
+    if (lower.startsWith("http.header.")) {
+      return true;
+    }
+    String normalized = lower.replace("_", "").replace("-", "");
     for (String sensitive : SENSITIVE_ARG_SUBSTRINGS) {
       if (normalized.contains(sensitive)) {
         return true;
