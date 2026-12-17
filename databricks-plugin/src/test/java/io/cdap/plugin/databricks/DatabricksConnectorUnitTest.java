@@ -16,15 +16,22 @@
 
 package io.cdap.plugin.databricks;
 
+import io.cdap.cdap.api.plugin.PluginProperties;
+import io.cdap.cdap.etl.api.PipelineConfigurer;
+import io.cdap.cdap.etl.api.StageConfigurer;
+import io.cdap.cdap.etl.mock.validation.MockFailureCollector;
 import io.cdap.plugin.common.db.DBConnectorPath;
+import io.cdap.plugin.db.ConnectionConfig;
 import io.cdap.plugin.db.NoOpCommitConnection;
 import io.cdap.plugin.db.connector.DBSpecificPath;
+import io.cdap.plugin.util.DBUtils;
 import org.junit.Assert;
 import org.junit.Test;
 import org.mockito.Mockito;
 
 import java.io.IOException;
 import java.sql.Connection;
+import java.sql.Driver;
 import java.sql.SQLException;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -224,6 +231,8 @@ public class DatabricksConnectorUnitTest {
     args.setProperty("ProxyPWD", "proxy-secret");
     args.setProperty("JWT_Pass_Phrase", "jwt-passphrase-secret");
     args.setProperty("http.header.Authorization", "Bearer bearer-secret");
+    args.setProperty("http.header.Cookie", "sid=cookie-secret");
+    args.setProperty("HTTP.HEADER.X-Session-Id", "session-secret");
 
     IllegalArgumentException thrown = Assert.assertThrows(
       IllegalArgumentException.class,
@@ -241,7 +250,27 @@ public class DatabricksConnectorUnitTest {
     Assert.assertFalse(message, message.contains("proxy-secret"));
     Assert.assertFalse(message, message.contains("jwt-passphrase-secret"));
     Assert.assertFalse(message, message.contains("bearer-secret"));
+    Assert.assertFalse(message, message.contains("cookie-secret"));
+    Assert.assertFalse(message, message.contains("session-secret"));
     Assert.assertEquals("dapi-pat-secret", args.getProperty("PWD"));
+  }
+
+  @Test
+  public void getConnection_connectionFailure_redactsSensitiveConnectionStringParams() {
+    String url = "jdbc:nonexistent://localhost:443;ConnCatalog=main;HttpPath=sql/1.0/warehouses/test;"
+      + "PWD=dapi-url-secret;OAuth2Secret=abc=def==;http.header.Cookie=sid=url-cookie;AuthMech=11;";
+
+    IllegalArgumentException thrown = Assert.assertThrows(
+      IllegalArgumentException.class,
+      () -> CONNECTOR.getConnection(url, new Properties()));
+
+    String message = thrown.getMessage();
+    Assert.assertTrue(message, message.contains(
+      "via connection string: jdbc:nonexistent://localhost:443;ConnCatalog=main;"
+        + "HttpPath=sql/1.0/warehouses/test;AuthMech=11; and arguments: {}."));
+    Assert.assertFalse(message, message.contains("dapi-url-secret"));
+    Assert.assertFalse(message, message.contains("abc=def=="));
+    Assert.assertFalse(message, message.contains("url-cookie"));
   }
 
   @Test
@@ -284,6 +313,7 @@ public class DatabricksConnectorUnitTest {
     Properties props = config.getConnectionArgumentsProperties();
 
     Assert.assertNull(config.getUser());
+    Assert.assertNull(config.getPassword());
     Assert.assertEquals("token", props.getProperty("user"));
     Assert.assertEquals("dapi-from-args", props.getProperty("password"));
   }
@@ -299,6 +329,32 @@ public class DatabricksConnectorUnitTest {
     Assert.assertFalse(props.containsKey("user"));
     Assert.assertFalse(props.containsKey("password"));
     Assert.assertEquals("eyJ-token", props.getProperty("Auth_AccessToken"));
+  }
+
+  @Test
+  public void validateJDBCPluginPipeline_emptyAndBlankCredentials_succeeds() {
+    for (String user : new String[]{"", "   "}) {
+      DatabricksConnectorConfig config = new DatabricksConnectorConfig(
+        user, "", "jdbc", "AuthMech=11;Auth_Flow=0;Auth_AccessToken=eyJ-token",
+        "dbc-xxx.cloud.databricks.com", "sql/1.0/warehouses/xxx", "main", 443);
+      Assert.assertNull(config.getUser());
+      Assert.assertNull(config.getPassword());
+
+      MockFailureCollector collector = new MockFailureCollector();
+      StageConfigurer stageConfigurer = Mockito.mock(StageConfigurer.class);
+      PipelineConfigurer pipelineConfigurer = Mockito.mock(PipelineConfigurer.class);
+      Mockito.when(stageConfigurer.getFailureCollector()).thenReturn(collector);
+      Mockito.when(pipelineConfigurer.getStageConfigurer()).thenReturn(stageConfigurer);
+      Mockito.<Class<? extends Driver>>when(pipelineConfigurer.usePluginClass(
+        Mockito.eq(ConnectionConfig.JDBC_PLUGIN_TYPE), Mockito.eq("jdbc"), Mockito.eq("jdbcId"),
+        Mockito.any(PluginProperties.class))).thenReturn(Driver.class);
+
+      DatabricksSource.DatabricksSourceConfig sourceConfig =
+        new DatabricksSource.DatabricksSourceConfig(false, config);
+      DBUtils.validateJDBCPluginPipeline(pipelineConfigurer, sourceConfig, "jdbcId");
+
+      Assert.assertTrue(collector.getValidationFailures().isEmpty());
+    }
   }
 
 }
