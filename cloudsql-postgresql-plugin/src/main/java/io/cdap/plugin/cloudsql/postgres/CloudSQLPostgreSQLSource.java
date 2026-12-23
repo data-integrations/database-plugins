@@ -74,7 +74,6 @@ public class CloudSQLPostgreSQLSource
         cloudsqlPostgresqlSourceConfig.connection.getConnectionName(),
         CloudSQLUtil.CLOUDSQL_POSTGRESQL);
     }
-    
     super.configurePipeline(pipelineConfigurer);
   }
   
@@ -164,6 +163,18 @@ public class CloudSQLPostgreSQLSource
 
     private static final String DEFAULT_TRANSACTION_ISOLATION_LEVEL = "TRANSACTION_READ_COMMITTED";
 
+    public CloudSQLPostgreSQLSourceConfig() {
+    }
+
+    CloudSQLPostgreSQLSourceConfig(@Nullable Boolean useConnection,
+                                   @Nullable CloudSQLPostgreSQLConnectorConfig connection,
+                                   @Nullable String importQuery, @Nullable Integer numSplits) {
+      this.useConnection = useConnection;
+      this.connection = connection;
+      this.importQuery = importQuery;
+      this.numSplits = numSplits;
+    }
+
     @Override
     protected Map<String, String> getDBSpecificArguments() {
       return Collections.emptyMap();
@@ -188,6 +199,9 @@ public class CloudSQLPostgreSQLSource
     @Override
     public void validate(FailureCollector collector) {
       ConfigUtil.validateConnection(this, useConnection, connection, collector);
+      if (connection != null) {
+        connection.validateAuthentication(collector);
+      }
       super.validate(collector);
     }
   }
