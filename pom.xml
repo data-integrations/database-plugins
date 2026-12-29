@@ -588,6 +588,17 @@
               <publishingServerId>sonatype.release</publishingServerId>
               <autoPublish>false</autoPublish>
               <ignorePublishedComponents>true</ignorePublishedComponents>
+              <!-- cdap-build deploys these modules without database-plugins-parent, so Maven Central rejects
+                   their POMs. These artifacts have never been published to Maven Central. -->
+              <excludeArtifacts>
+                <artifact>database-commons</artifact>
+                <artifact>mysql-plugin</artifact>
+                <artifact>mssql-plugin</artifact>
+                <artifact>oracle-plugin</artifact>
+                <artifact>postgresql-plugin</artifact>
+                <artifact>cloudsql-mysql-plugin</artifact>
+                <artifact>cloudsql-postgresql-plugin</artifact>
+              </excludeArtifacts>
             </configuration>
           </plugin>
           <!-- Source JAR -->
